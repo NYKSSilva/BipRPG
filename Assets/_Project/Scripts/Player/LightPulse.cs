@@ -7,6 +7,8 @@ public class LightPulse : MonoBehaviour
     public int damage = 15;
     public float lifetime = 5f;
 
+    private bool shotResolved;
+
     private void Awake()
     {
         Rigidbody body = GetComponent<Rigidbody>();
@@ -26,8 +28,31 @@ public class LightPulse : MonoBehaviour
         bool isEnemy = health != null && (health.gameObject.layer == enemyLayer
             || other.gameObject.layer == enemyLayer
             || health.CompareTag("Enemy"));
-        if (isEnemy)
-            health.TakeDamage(damage);
+        bool damagedEnemy = false;
+        if (isEnemy && damage > 0 && health.CanReceiveDamage)
+        {
+            MonoBehaviour[] components = health.GetComponents<MonoBehaviour>();
+            foreach (MonoBehaviour component in components)
+                if (component is IStunnable stunnable)
+                {
+                    stunnable.TryStun();
+                    break;
+                }
+            damagedEnemy = health.TryTakeDamage(damage);
+        }
+        ResolverDisparo(damagedEnemy);
         Destroy(gameObject);
+    }
+
+    private void OnDestroy()
+    {
+        ResolverDisparo(false);
+    }
+
+    private void ResolverDisparo(bool acertouInimigo)
+    {
+        if (shotResolved) return;
+        shotResolved = true;
+        MatchStatistics.Instance?.RegisterShotResult(acertouInimigo);
     }
 }

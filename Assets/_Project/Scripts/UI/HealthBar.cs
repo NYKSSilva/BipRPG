@@ -6,6 +6,7 @@ public class HealthBar : MonoBehaviour
     [Header("Referências")]
     public Slider slider;
     public Health health;
+    public Text valueText;
 
     private void OnEnable()
     {
@@ -29,5 +30,7 @@ public class HealthBar : MonoBehaviour
             slider.maxValue = 1f;
             slider.value = maximo > 0 ? (float)atual / maximo : 0f;
         }
+        if (valueText != null)
+            valueText.text = $"{atual} / {maximo}";
     }
 }

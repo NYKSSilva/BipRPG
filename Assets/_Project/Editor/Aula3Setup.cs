@@ -67,10 +67,54 @@ public static class Aula3Setup
                 fixedCount++;
         }
 
+        ConfigurarLimitesDeCombateDoPatio();
+
         CorrigirPrefabSalvo();
         Physics.SyncTransforms();
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         Debug.Log($"Auditoria concluída: {fixedCount} Sentinelas verificadas. Revise avisos de spawn e bake no Console.");
+    }
+
+    [MenuItem("BipRPG/Aula 3/Expandir perseguição no pátio central")]
+    private static void ExpandirPerseguicaoNoPatioCentral()
+    {
+        if (!PodeAlterarCena()) return;
+        int count = ConfigurarLimitesDeCombateDoPatio();
+        if (count == 0)
+        {
+            Debug.LogWarning("Nenhum Sentinela encontrado dentro dos limites do Chao_Patio.");
+            return;
+        }
+
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        Debug.Log($"Perseguição habilitada por todo o pátio central para {count} Sentinelas. As rotas de patrulha individuais foram preservadas.");
+    }
+
+    private static int ConfigurarLimitesDeCombateDoPatio()
+    {
+        Collider floor = GameObject.Find("Chao_Patio")?.GetComponent<Collider>();
+        if (floor == null) return 0;
+
+        Bounds floorBounds = floor.bounds;
+        floorBounds.Expand(new Vector3(-2f, 0f, -2f));
+        int count = 0;
+        foreach (GuardAI guard in Object.FindObjectsByType<GuardAI>(FindObjectsInactive.Exclude))
+        {
+            Vector3 position = guard.transform.position;
+            if (position.x < floor.bounds.min.x || position.x > floor.bounds.max.x
+                || position.z < floor.bounds.min.z || position.z > floor.bounds.max.z)
+                continue;
+
+            Bounds pursuitBounds = floorBounds;
+            pursuitBounds.center = new Vector3(floorBounds.center.x, position.y, floorBounds.center.z);
+            pursuitBounds.size = new Vector3(floorBounds.size.x, 10f, floorBounds.size.z);
+            Undo.RecordObject(guard, "Expandir perseguição no pátio central");
+            guard.combatBounds = pursuitBounds;
+            EditorUtility.SetDirty(guard);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(guard);
+            count++;
+        }
+        return count;
     }
 
     [MenuItem("BipRPG/Aula 3/Criar Rotas e Sentinelas")]

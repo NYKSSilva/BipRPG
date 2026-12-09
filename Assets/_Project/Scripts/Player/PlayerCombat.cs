@@ -77,7 +77,7 @@ public class PlayerCombat : MonoBehaviour
         aimAction?.Disable();
         shootAction?.Disable();
         cameraController?.SetAiming(false);
-        if (hasAimParameter && animator != null)
+        if (hasAimParameter && AnimatorDisponivel())
             animator.SetBool(AimHash, false);
     }
 
@@ -85,13 +85,13 @@ public class PlayerCombat : MonoBehaviour
     {
         bool aiming = aimAction != null && aimAction.IsPressed();
         cameraController?.SetAiming(aiming);
-        if (hasAimParameter)
+        if (hasAimParameter && AnimatorDisponivel())
             animator.SetBool(AimHash, aiming);
 
         if (DialogueUI.Instance != null && DialogueUI.Instance.Busy)
         {
             cameraController?.SetAiming(false);
-            if (hasAimParameter)
+            if (hasAimParameter && AnimatorDisponivel())
                 animator.SetBool(AimHash, false);
             return;
         }
@@ -109,7 +109,7 @@ public class PlayerCombat : MonoBehaviour
     private void IniciarAtaqueCorpoACorpo()
     {
         hitThisSwing.Clear();
-        if (animator != null)
+        if (AnimatorDisponivel())
             animator.SetTrigger(AttackHash);
         else
             DealMeleeDamage();
@@ -122,8 +122,8 @@ public class PlayerCombat : MonoBehaviour
         foreach (Collider target in Physics.OverlapSphere(hitPoint.position, meleeRadius, enemyMask, QueryTriggerInteraction.Ignore))
         {
             Health health = target.GetComponentInParent<Health>();
-            if (health != null && hitThisSwing.Add(health))
-                health.TakeDamage(meleeDamage);
+            if (health != null && !hitThisSwing.Contains(health) && health.TryTakeDamage(meleeDamage))
+                hitThisSwing.Add(health);
         }
     }
 
@@ -146,7 +146,8 @@ public class PlayerCombat : MonoBehaviour
         Rigidbody body = pulse.GetComponent<Rigidbody>();
         if (body != null)
             body.linearVelocity = direction * pulseSpeed;
-        if (hasShootParameter)
+        MatchStatistics.Instance?.RegisterShotFired();
+        if (hasShootParameter && AnimatorDisponivel())
             animator.SetTrigger(ShootHash);
     }
 
@@ -158,11 +159,22 @@ public class PlayerCombat : MonoBehaviour
         Ray ray = aimCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         int playerLayer = LayerMask.NameToLayer("Player");
         int mask = playerLayer >= 0 ? ~(1 << playerLayer) : Physics.DefaultRaycastLayers;
+        int barrierLayer = LayerMask.NameToLayer("ArenaBarrier");
+        if (barrierLayer >= 0)
+            mask &= ~(1 << barrierLayer);
+        int projectileLayer = LayerMask.NameToLayer("Projectile");
+        if (projectileLayer >= 0)
+            mask &= ~(1 << projectileLayer);
         Vector3 aimPoint = ray.GetPoint(aimRange);
         if (Physics.Raycast(ray, out RaycastHit hit, aimRange, mask, QueryTriggerInteraction.Ignore))
             aimPoint = hit.point;
 
         Vector3 direction = aimPoint - firePoint.position;
         return direction.sqrMagnitude > 0.001f ? direction.normalized : firePoint.forward.normalized;
+    }
+
+    private bool AnimatorDisponivel()
+    {
+        return animator != null && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null;
     }
 }

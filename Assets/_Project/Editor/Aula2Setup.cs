@@ -7,6 +7,7 @@ using UnityEngine.UI;
 
 public static class Aula2Setup
 {
+    public const int BipMaxHealth = 120;
     private const string DataPath = "Assets/_Project/Data";
     private const string PrefabPath = "Assets/_Project/Prefabs";
     private const string CharacterPath = "Assets/_Project/Art/Characters";
@@ -26,7 +27,7 @@ public static class Aula2Setup
         }
 
         ConfigurarCameraDoBip();
-        Health health = GarantirHealth(player, 100);
+        Health health = GarantirHealth(player, BipMaxHealth);
         Canvas canvas = GarantirCanvas();
         GarantirBarraDeVida(canvas, health);
         DialogueData dialogue = GarantirDialogo();
@@ -44,7 +45,7 @@ public static class Aula2Setup
     {
         GameObject player = EncontrarPlayer();
         if (player == null) { Debug.LogError("Adicione o Bip à cena primeiro."); return; }
-        GarantirBarraDeVida(GarantirCanvas(), GarantirHealth(player, 100));
+        GarantirBarraDeVida(GarantirCanvas(), GarantirHealth(player, BipMaxHealth));
         MarcarCena(player);
     }
 

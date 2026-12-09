@@ -341,7 +341,7 @@ NavMeshAgent:
   m_Radius: 0.5
   m_Speed: 1.8
   m_Acceleration: 5
-  avoidancePriority: 50
+  avoidancePriority: 51
   m_AngularSpeed: 230
   m_StoppingDistance: 0.2
   m_AutoTraverseOffMeshLink: 1
@@ -365,6 +365,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Health
   maxHealth: 60
   invulnerable: 0
+  damageResistance: 0
   OnChanged:
     m_PersistentCalls:
       m_Calls: []
@@ -405,6 +406,7 @@ MonoBehaviour:
   stoppingDistance: 0.2
   destinationUpdateInterval: 0.25
   destinationChangeThreshold: 0.5
+  engagementRadius: 1.25
   patrolBounds:
     m_Center: {x: 0, y: 0, z: 0}
     m_Extent: {x: 0, y: 0, z: 0}
@@ -413,6 +415,7 @@ MonoBehaviour:
   viewDistance: 12
   viewAngle: 60
   eyeHeight: 1.428954
+  memoryDuration: 6
   obstacleMask:
     serializedVersion: 2
     m_Bits: 1
@@ -422,6 +425,7 @@ MonoBehaviour:
   attackCooldown: 1.5
   damage: 10
   animator: {fileID: 0}
+  attackTrigger: Attack
 --- !u!136 &3114677472969221382
 CapsuleCollider:
   m_ObjectHideFlags: 0

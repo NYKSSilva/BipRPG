@@ -21,9 +21,11 @@ public class GuardAI : MonoBehaviour
     public float stoppingDistance = 0.2f;
     public float destinationUpdateInterval = 0.25f;
     public float destinationChangeThreshold = 0.5f;
+    public float engagementRadius = 1.25f;
 
     [Header("Limite da Arena")]
     public Bounds patrolBounds;
+    public Bounds combatBounds;
     public bool limitToPatrolArea = true;
     public float arenaPadding = 3f;
 
@@ -31,6 +33,7 @@ public class GuardAI : MonoBehaviour
     public float viewDistance = 12f;
     public float viewAngle = 60f;
     public float eyeHeight = 1.5f;
+    public float memoryDuration = 6f;
     public LayerMask obstacleMask;
 
     [Header("Combate")]
@@ -42,6 +45,7 @@ public class GuardAI : MonoBehaviour
 
     [Header("Referências")]
     public Animator animator;
+    public string attackTrigger = "Attack";
 
     private NavMeshAgent agent;
     private Transform player;
@@ -49,6 +53,7 @@ public class GuardAI : MonoBehaviour
     private GuardState state;
     private bool hasState;
     private bool hasSpeedParameter;
+    private bool hasAttackTrigger;
     private bool warnedMissingRoute;
     private int waypointIndex;
     private int speedParameter;
@@ -60,6 +65,8 @@ public class GuardAI : MonoBehaviour
     private float nextDestinationUpdate;
     private NavMeshPath candidatePath;
     private bool hasDestination;
+    private bool arenaCombatAlert;
+    private bool encounterLocked;
 
     private void Awake()
     {
@@ -75,8 +82,12 @@ public class GuardAI : MonoBehaviour
         if (animator != null && animator.runtimeAnimatorController != null)
         {
             foreach (AnimatorControllerParameter parameter in animator.parameters)
+            {
                 if (parameter.name == "Speed" && parameter.type == AnimatorControllerParameterType.Float)
                     hasSpeedParameter = true;
+                if (parameter.name == attackTrigger && parameter.type == AnimatorControllerParameterType.Trigger)
+                    hasAttackTrigger = true;
+            }
         }
     }
 
@@ -128,11 +139,22 @@ public class GuardAI : MonoBehaviour
             return;
         }
 
+        if (encounterLocked)
+        {
+            PararAgente();
+            return;
+        }
+
         if (spawnPoint != null && Vector3.Distance(transform.position, spawnPoint.position) > 0.35f)
             Debug.LogError($"{name}: posição inicial difere do SpawnPoint em {Vector3.Distance(transform.position, spawnPoint.position):F2} m. A IA não reposicionará o personagem automaticamente.", this);
 
         candidatePath = new NavMeshPath();
         LocalizarJogador();
+        if (arenaCombatAlert && player != null)
+        {
+            ChangeState(GuardState.Chase);
+            return;
+        }
         if (waypoints == null || waypoints.Length == 0)
         {
             if (!warnedMissingRoute)
@@ -149,6 +171,9 @@ public class GuardAI : MonoBehaviour
 
     private void Update()
     {
+        if (encounterLocked)
+            return;
+
         LocalizarJogador();
         if (agent == null || !agent.isOnNavMesh)
             return;
@@ -166,7 +191,7 @@ public class GuardAI : MonoBehaviour
                 UpdateChase(seesPlayer);
                 break;
             case GuardState.Attack:
-                UpdateAttack();
+                UpdateAttack(seesPlayer);
                 break;
             case GuardState.Return:
                 UpdateReturn(seesPlayer);
@@ -182,7 +207,7 @@ public class GuardAI : MonoBehaviour
         if (seesPlayer)
         {
             lastSeenPosition = player.position;
-            ChangeState(GuardState.Suspicious);
+            ChangeState(GuardState.Chase);
             return;
         }
 
@@ -247,23 +272,36 @@ public class GuardAI : MonoBehaviour
         else
         {
             lostSightTimer += Time.deltaTime;
-            if (lostSightTimer >= 4f)
+            if (lostSightTimer >= memoryDuration && !arenaCombatAlert)
             {
                 ChangeState(GuardState.Return);
+                return;
+            }
+            if (arenaCombatAlert && lostSightTimer >= memoryDuration
+                && !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.1f)
+            {
+                agent.isStopped = true;
+                VirarPara(lastSeenPosition);
                 return;
             }
         }
 
         agent.isStopped = false;
         agent.speed = chaseSpeed;
-        if (!AtualizarDestino(lastSeenPosition))
-            agent.isStopped = true;
+        Vector3 destination = lastSeenPosition;
+        if (seesPlayer && player != null && Vector3.Distance(transform.position, player.position) <= attackRange + 2f)
+            destination = CalcularPosicaoDeAproximacao();
+        if (!AtualizarDestino(destination))
+        {
+            if (!seesPlayer || destination == lastSeenPosition || !AtualizarDestino(lastSeenPosition, true))
+                agent.isStopped = true;
+        }
         else
             agent.isStopped = false;
         VirarPara(agent.steeringTarget);
     }
 
-    private void UpdateAttack()
+    private void UpdateAttack(bool seesPlayer)
     {
         if (player == null || (playerHealth != null && playerHealth.Current <= 0))
         {
@@ -277,6 +315,31 @@ public class GuardAI : MonoBehaviour
             return;
         }
 
+        if (!seesPlayer)
+        {
+            lostSightTimer += Time.deltaTime;
+            if (lostSightTimer >= memoryDuration && !arenaCombatAlert)
+            {
+                ChangeState(GuardState.Return);
+                return;
+            }
+            if (lostSightTimer >= memoryDuration && arenaCombatAlert)
+            {
+                ChangeState(GuardState.Chase);
+                return;
+            }
+
+            agent.isStopped = false;
+            agent.speed = chaseSpeed;
+            if (!AtualizarDestino(lastSeenPosition))
+                agent.isStopped = true;
+            VirarPara(agent.steeringTarget);
+            return;
+        }
+
+        lastSeenPosition = player.position;
+        lostSightTimer = 0f;
+
         agent.isStopped = true;
         VirarPara(player.position);
         float distance = Vector3.Distance(transform.position, player.position);
@@ -288,6 +351,8 @@ public class GuardAI : MonoBehaviour
 
         if (distance <= attackRange && Time.time >= nextAttackTime && playerHealth != null)
         {
+            if (hasAttackTrigger && animator != null)
+                animator.SetTrigger(attackTrigger);
             playerHealth.TakeDamage(damage);
             nextAttackTime = Time.time + attackCooldown;
         }
@@ -316,7 +381,7 @@ public class GuardAI : MonoBehaviour
 
     private bool CanSeePlayer()
     {
-        if (player == null || !DentroDaArea(player.position))
+        if (player == null || (playerHealth != null && playerHealth.Current <= 0) || !DentroDaAreaDeCombate(player.position))
             return false;
 
         Vector3 eyes = transform.position + Vector3.up * eyeHeight;
@@ -330,6 +395,15 @@ public class GuardAI : MonoBehaviour
             return false;
 
         return !Physics.Linecast(eyes, targetPoint, obstacleMask, QueryTriggerInteraction.Ignore);
+    }
+
+    private Vector3 CalcularPosicaoDeAproximacao()
+    {
+        Vector3 radial = transform.position - player.position;
+        if (radial.sqrMagnitude < 0.001f)
+            radial = transform.forward;
+        radial = Vector3.ProjectOnPlane(radial, Vector3.up).normalized;
+        return player.position + radial * engagementRadius;
     }
 
     private void ChangeState(GuardState next)
@@ -450,12 +524,69 @@ public class GuardAI : MonoBehaviour
         playerHealth = target.GetComponent<Health>();
     }
 
+    public void AlertPlayer(Transform target, bool maintainAlert)
+    {
+        if (target == null)
+            return;
+        player = target;
+        playerHealth = target.GetComponent<Health>();
+        arenaCombatAlert = maintainAlert;
+        lastSeenPosition = target.position;
+        lostSightTimer = 0f;
+        if (agent != null && agent.isOnNavMesh)
+            ChangeState(GuardState.Chase);
+    }
+
+    public void SetEncounterLocked(bool locked)
+    {
+        encounterLocked = locked;
+        if (locked)
+        {
+            hasDestination = false;
+            PararAgente();
+        }
+    }
+
+    public void ClearArenaAlert()
+    {
+        arenaCombatAlert = false;
+        if (state == GuardState.Chase || state == GuardState.Attack)
+            ChangeState(GuardState.Return);
+    }
+
     private bool DentroDaArea(Vector3 position)
     {
         if (!limitToPatrolArea || patrolBounds.size.x <= 0f || patrolBounds.size.z <= 0f)
             return true;
-        return position.x >= patrolBounds.min.x && position.x <= patrolBounds.max.x
-            && position.z >= patrolBounds.min.z && position.z <= patrolBounds.max.z;
+        Bounds bounds = (state == GuardState.Chase || state == GuardState.Attack || arenaCombatAlert)
+            && combatBounds.size.x > 0f && combatBounds.size.z > 0f
+            ? combatBounds
+            : patrolBounds;
+        return DentroDoRetangulo(bounds, position);
+    }
+
+    private bool DentroDaAreaDeCombate(Vector3 position)
+    {
+        if (!limitToPatrolArea)
+            return true;
+        Bounds bounds = combatBounds.size.x > 0f && combatBounds.size.z > 0f ? combatBounds : patrolBounds;
+        if (bounds.size.x <= 0f || bounds.size.z <= 0f)
+            return true;
+        return DentroDoRetangulo(bounds, position);
+    }
+
+    private static bool DentroDoRetangulo(Bounds bounds, Vector3 position)
+    {
+        return position.x >= bounds.min.x && position.x <= bounds.max.x
+            && position.z >= bounds.min.z && position.z <= bounds.max.z;
+    }
+
+    private void PararAgente()
+    {
+        if (agent == null || !agent.enabled || !agent.isOnNavMesh)
+            return;
+        agent.isStopped = true;
+        agent.ResetPath();
     }
 
     private void VirarPara(Vector3 targetPosition)
@@ -474,9 +605,11 @@ public class GuardAI : MonoBehaviour
         chaseSpeed = Mathf.Max(0f, chaseSpeed);
         destinationUpdateInterval = Mathf.Max(0.05f, destinationUpdateInterval);
         destinationChangeThreshold = Mathf.Max(0.1f, destinationChangeThreshold);
+        engagementRadius = Mathf.Max(0.5f, engagementRadius);
         arenaPadding = Mathf.Max(0f, arenaPadding);
         viewDistance = Mathf.Max(0f, viewDistance);
         viewAngle = Mathf.Clamp(viewAngle, 0f, 360f);
+        memoryDuration = Mathf.Max(0.5f, memoryDuration);
         attackRange = Mathf.Max(0f, attackRange);
         attackExitRange = Mathf.Max(attackRange, attackExitRange);
         attackCooldown = Mathf.Max(0.1f, attackCooldown);
@@ -508,6 +641,11 @@ public class GuardAI : MonoBehaviour
         {
             Gizmos.color = new Color(0.2f, 0.85f, 1f, 0.8f);
             Gizmos.DrawWireCube(patrolBounds.center, patrolBounds.size);
+        }
+        if (combatBounds.size.x > 0f && combatBounds.size.z > 0f)
+        {
+            Gizmos.color = new Color(1f, 0.35f, 0.12f, 0.7f);
+            Gizmos.DrawWireCube(combatBounds.center, combatBounds.size);
         }
     }
 }

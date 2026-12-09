@@ -14,18 +14,35 @@ public class PlayerMovement : MonoBehaviour
     public float jumpHeight = 1.2f;
     public float gravity = -20f;
 
+    [Header("Dash")]
+    public float dashDuration = 0.32f;
+    public float dashSpeedMultiplier = 2.4f;
+    public float dashCooldown = 1.7f;
+    public string dashAnimationTrigger = "Dash";
+
+    [Header("Queda")]
+    public float fallDeathHeight = -5f;
+
     [Header("Referências")]
     public Camera cam;
     public PlayerCameraController cameraController;
     public Animator animator;
+    public GameOverManager gameOverManager;
 
     private CharacterController controller;
     private InputAction moveAction;
     private InputAction jumpAction;
     private InputAction sprintAction;
+    private InputAction dashAction;
     private float verticalSpeed;
     private Vector3 horizontalVelocity;
+    private Vector3 dashDirection;
+    private float dashRemaining;
+    private float nextDashTime;
     private int speedParameter;
+    private int dashTrigger;
+    private bool hasDashTrigger;
+    private bool fallDeathReported;
 
     private void Awake()
     {
@@ -36,7 +53,13 @@ public class PlayerMovement : MonoBehaviour
         moveAction = InputSystem.actions?.FindAction("Move");
         jumpAction = InputSystem.actions?.FindAction("Jump");
         sprintAction = InputSystem.actions?.FindAction("Sprint");
+        dashAction = InputSystem.actions?.FindAction("Dash");
         speedParameter = Animator.StringToHash("Speed");
+        dashTrigger = Animator.StringToHash(dashAnimationTrigger);
+        if (animator != null && animator.runtimeAnimatorController != null)
+            foreach (AnimatorControllerParameter parameter in animator.parameters)
+                if (parameter.name == dashAnimationTrigger && parameter.type == AnimatorControllerParameterType.Trigger)
+                    hasDashTrigger = true;
 
         if (moveAction == null || jumpAction == null)
             Debug.LogWarning("Ações Move e Jump não foram encontradas no Input System.", this);
@@ -47,6 +70,7 @@ public class PlayerMovement : MonoBehaviour
         moveAction?.Enable();
         jumpAction?.Enable();
         sprintAction?.Enable();
+        dashAction?.Enable();
     }
 
     private void OnDisable()
@@ -54,7 +78,9 @@ public class PlayerMovement : MonoBehaviour
         moveAction?.Disable();
         jumpAction?.Disable();
         sprintAction?.Disable();
+        dashAction?.Disable();
         horizontalVelocity = Vector3.zero;
+        dashRemaining = 0f;
     }
 
     private void Update()
@@ -73,11 +99,29 @@ public class PlayerMovement : MonoBehaviour
         }
         direction = Vector3.ClampMagnitude(direction, 1f);
 
+        if (dashAction != null && dashAction.WasPressedThisFrame() && dashRemaining <= 0f && Time.time >= nextDashTime)
+        {
+            dashDirection = direction.sqrMagnitude > 0.001f
+                ? direction.normalized
+                : Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            if (dashDirection.sqrMagnitude < 0.001f)
+                dashDirection = Vector3.forward;
+            dashRemaining = Mathf.Max(0.05f, dashDuration);
+            nextDashTime = Time.time + Mathf.Max(0f, dashCooldown);
+            if (hasDashTrigger && animator != null && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null)
+                animator.SetTrigger(dashTrigger);
+        }
+
         float moveMultiplier = aiming ? aimMoveMultiplier : 1f;
         float movementSpeed = speed * (sprinting ? sprintMultiplier : 1f) * moveMultiplier;
-        Vector3 targetVelocity = direction * movementSpeed;
+        Vector3 targetVelocity = dashRemaining > 0f
+            ? dashDirection * speed * sprintMultiplier * dashSpeedMultiplier
+            : direction * movementSpeed;
         float changeRate = targetVelocity.sqrMagnitude > horizontalVelocity.sqrMagnitude ? acceleration : deceleration;
-        horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, changeRate * Time.deltaTime);
+        if (dashRemaining > 0f)
+            horizontalVelocity = targetVelocity;
+        else
+            horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetVelocity, changeRate * Time.deltaTime);
 
         Vector3 facing = aiming && cam != null
             ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up)
@@ -100,11 +144,34 @@ public class PlayerMovement : MonoBehaviour
         Vector3 velocity = horizontalVelocity;
         velocity.y = verticalSpeed;
         controller.Move(velocity * Time.deltaTime);
-
-        if (animator != null)
+        if (!fallDeathReported && transform.position.y <= fallDeathHeight)
         {
-            float animationSpeed = inputAmount <= 0.01f ? 0f : sprinting ? 1f : 0.5f;
+            fallDeathReported = true;
+            if (gameOverManager != null)
+                gameOverManager.TriggerFallGameOver();
+            else
+                Debug.LogError("PlayerMovement atingiu a altura de queda sem referência a GameOverManager.", this);
+            return;
+        }
+
+        if (dashRemaining > 0f)
+        {
+            dashRemaining = Mathf.Max(0f, dashRemaining - Time.deltaTime);
+            if (dashRemaining <= 0f)
+                horizontalVelocity = Vector3.ClampMagnitude(horizontalVelocity, speed * sprintMultiplier);
+        }
+
+        if (animator != null && animator.runtimeAnimatorController != null)
+        {
+            float animationSpeed = dashRemaining > 0f ? 1f : inputAmount <= 0.01f ? 0f : sprinting ? 1f : 0.5f;
             animator.SetFloat(speedParameter, animationSpeed, 0.12f, Time.deltaTime);
         }
+    }
+
+    private void OnValidate()
+    {
+        dashDuration = Mathf.Max(0.05f, dashDuration);
+        dashSpeedMultiplier = Mathf.Max(1f, dashSpeedMultiplier);
+        dashCooldown = Mathf.Max(0f, dashCooldown);
     }
 }

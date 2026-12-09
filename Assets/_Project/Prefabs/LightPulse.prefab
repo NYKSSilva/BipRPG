@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 5900859806042708255}
   - component: {fileID: 6699002693739660567}
   - component: {fileID: 8371176696029158881}
-  m_Layer: 0
+  m_Layer: 11
   m_Name: LightPulse
   m_TagString: Untagged
   m_Icon: {fileID: 0}

@@ -102,6 +102,13 @@ public static class Aula6ArenaBattleSetup
         bossAI.SetEncounterUnlocked(false);
         bossHealth.invulnerable = true;
         bossObject.transform.SetPositionAndRotation(bossSpawn.position, bossSpawn.rotation);
+        Transform bossVisual = bossObject.transform.Find("Visual_Imperador_Rubro");
+        if (bossVisual != null)
+        {
+            Undo.RecordObject(bossVisual, "Apoiar visual do Imperador Rubro no piso da arena");
+            bossAI.AlinharVisualAoPiso(bossSpawn.position.y);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(bossVisual);
+        }
         EditorUtility.SetDirty(bossAI);
         EditorUtility.SetDirty(bossHealth);
         PrefabUtility.RecordPrefabInstancePropertyModifications(bossAI);

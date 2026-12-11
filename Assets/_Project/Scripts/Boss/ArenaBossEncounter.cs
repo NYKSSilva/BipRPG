@@ -21,16 +21,19 @@ public class ArenaBossEncounter : MonoBehaviour
     public ArenaEncounterHUD arenaHud;
 
     private readonly HashSet<Health> activeSentinels = new HashSet<Health>();
+    private readonly HashSet<Health> initialSentinels = new HashSet<Health>();
     private readonly Dictionary<Health, UnityAction> deathCallbacks = new Dictionary<Health, UnityAction>();
     private Health bossHealth;
     private UnityAction bossDeathCallback;
     private EncounterState state;
     private bool released;
+    private bool missingSentinelReported;
+    private int unresolvedInitialSentinels;
     private int projectileBarrierCollisionWasIgnored;
     private int barrierLayer = -1;
     private int projectileLayer = -1;
 
-    public int RemainingSentinels => activeSentinels.Count;
+    public int RemainingSentinels => activeSentinels.Count + unresolvedInitialSentinels;
 
     private void Awake()
     {
@@ -59,9 +62,34 @@ public class ArenaBossEncounter : MonoBehaviour
                 player = playerObject.transform;
         }
 
-        if (sentinels != null)
+        if (sentinels == null)
+        {
+            unresolvedInitialSentinels = 1;
+            Debug.LogError("A lista de Sentinelas do encontro não foi configurada. A barreira permanecerá ativa até corrigir as referências.", this);
+        }
+        else
             foreach (GuardAI guard in sentinels)
+            {
+                if (guard == null)
+                {
+                    unresolvedInitialSentinels++;
+                    continue;
+                }
+
+                Health health = guard.GetComponent<Health>();
+                if (health == null)
+                {
+                    unresolvedInitialSentinels++;
+                    continue;
+                }
+                if (health.Current <= 0)
+                    continue;
+
+                initialSentinels.Add(health);
                 RegisterSentinel(guard);
+            }
+        if (unresolvedInitialSentinels > 0 && sentinels != null)
+            Debug.LogError($"O encontro tem {unresolvedInitialSentinels} referência(s) de Sentinela sem GuardAI/Health. A barreira não será liberada até a configuração ser corrigida.", this);
 
         if (boss != null)
         {
@@ -89,7 +117,7 @@ public class ArenaBossEncounter : MonoBehaviour
         if (guard == null)
             return;
         Health health = guard.GetComponent<Health>();
-        if (health == null || health.Current <= 0 || !health.gameObject.activeInHierarchy)
+        if (health == null || health.Current <= 0)
             return;
         bool protegido = state == EncounterState.WaitingForPlayer;
         health.invulnerable = protegido;
@@ -107,15 +135,33 @@ public class ArenaBossEncounter : MonoBehaviour
 
     public void UnregisterSentinel(GuardAI guard)
     {
-        if (guard != null)
-            RemoverSentinela(guard.GetComponent<Health>());
+        if (guard == null)
+            return;
+        Health health = guard.GetComponent<Health>();
+        if (health != null && health.Current <= 0)
+            AoMorrerSentinela(health);
+        else
+            Debug.LogWarning($"{guard.name} não foi removida da contagem: sua vida ainda não confirmou a morte.", guard);
+    }
+
+    private bool TodosSentinelasIniciaisDerrotados()
+    {
+        return initialSentinels.Count == 0 && unresolvedInitialSentinels == 0;
+    }
+
+    private void ReportarSentinelaSemReferencia()
+    {
+        if (missingSentinelReported)
+            return;
+        missingSentinelReported = true;
+        Debug.LogError("Um Sentinela foi removido/desativado sem a vida confirmar a morte. Ele continua contado e a barreira permanecerá ativa.", this);
     }
 
     private void IniciarArena()
     {
         if (state != EncounterState.WaitingForPlayer)
             return;
-        if (activeSentinels.Count == 0)
+        if (TodosSentinelasIniciaisDerrotados())
         {
             LiberarBoss();
             return;
@@ -134,7 +180,7 @@ public class ArenaBossEncounter : MonoBehaviour
                     guard.AlertPlayer(player, true);
                 }
         if (arenaHud != null)
-            arenaHud.ShowLocked(activeSentinels.Count);
+            arenaHud.ShowLocked(RemainingSentinels);
     }
 
     private void PrepararSentinelaProtegido(GuardAI guard)
@@ -149,15 +195,19 @@ public class ArenaBossEncounter : MonoBehaviour
 
     private void AoMorrerSentinela(Health health)
     {
+        if (health == null || health.Current > 0)
+            return;
+
+        initialSentinels.Remove(health);
         RemoverSentinela(health);
         AtualizarContagem();
-        if (state == EncounterState.ClearingSentinels && activeSentinels.Count == 0)
+        if (state == EncounterState.ClearingSentinels && TodosSentinelasIniciaisDerrotados())
             LiberarBoss();
     }
 
     private void RemoverSentinela(Health health)
     {
-        if (health == null || !activeSentinels.Remove(health))
+        if (health == null || health.Current > 0 || !activeSentinels.Remove(health))
             return;
         if (deathCallbacks.TryGetValue(health, out UnityAction callback))
         {
@@ -172,31 +222,31 @@ public class ArenaBossEncounter : MonoBehaviour
             return;
         List<Health> removed = null;
         foreach (Health health in activeSentinels)
-            if (health == null || health.Current <= 0)
+        {
+            if (health == null)
+            {
+                ReportarSentinelaSemReferencia();
+                continue;
+            }
+            if (!health.gameObject.activeInHierarchy && health.Current > 0)
+                ReportarSentinelaSemReferencia();
+            if (health.Current <= 0)
             {
                 if (removed == null) removed = new List<Health>();
                 removed.Add(health);
             }
+        }
         if (removed == null)
             return;
         foreach (Health health in removed)
-        {
-            if (health != null)
-                RemoverSentinela(health);
-            else
-                activeSentinels.Remove(health);
-        }
+            AoMorrerSentinela(health);
         if (removed.Count > 0)
-        {
             AtualizarContagem();
-            if (state == EncounterState.ClearingSentinels && activeSentinels.Count == 0)
-                LiberarBoss();
-        }
     }
 
     private void LiberarBoss()
     {
-        if (released)
+        if (released || !TodosSentinelasIniciaisDerrotados())
             return;
         released = true;
         state = EncounterState.BossUnlocked;
@@ -234,7 +284,7 @@ public class ArenaBossEncounter : MonoBehaviour
     private void AtualizarContagem()
     {
         if (state == EncounterState.ClearingSentinels && arenaHud != null)
-            arenaHud.UpdateRemaining(activeSentinels.Count);
+            arenaHud.UpdateRemaining(RemainingSentinels);
     }
 
     private bool DentroDaEntrada(Vector3 position)

@@ -123,6 +123,8 @@ public class GameOverManager : MonoBehaviour
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+        if (FindAnyObjectByType<MainMenuUI>() != null)
+            MainMenuUI.StartGameOnNextLoad();
         Scene activeScene = SceneManager.GetActiveScene();
         if (activeScene.buildIndex >= 0)
             SceneManager.LoadScene(activeScene.buildIndex);

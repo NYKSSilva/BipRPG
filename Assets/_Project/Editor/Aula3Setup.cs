@@ -90,6 +90,75 @@ public static class Aula3Setup
         Debug.Log($"Perseguição habilitada por todo o pátio central para {count} Sentinelas. As rotas de patrulha individuais foram preservadas.");
     }
 
+    [MenuItem("BipRPG/Aula 3/Corrigir ataque dos Sentinelas do Pátio")]
+    private static void CorrigirAtaqueDosSentinelasDoPatio()
+    {
+        if (!PodeAlterarCena()) return;
+
+        Transform patio = EncontrarPatio();
+        Collider floor = GameObject.Find("Chao_Patio")?.GetComponent<Collider>();
+        if (patio == null || floor == null)
+        {
+            Debug.LogError("Não encontrei Zona2_Patio ou o Collider Chao_Patio.");
+            return;
+        }
+
+        Bounds floorBounds = floor.bounds;
+        Bounds combatBounds = floorBounds;
+        combatBounds.Expand(new Vector3(-2f, 0f, -2f));
+        int configured = 0;
+
+        foreach (GuardAI guard in Object.FindObjectsByType<GuardAI>(FindObjectsInactive.Exclude))
+        {
+            // Os Sentinelas podem estar na raiz da cena; o piso identifica a arena.
+            if (!floorBounds.Contains(guard.transform.position))
+                continue;
+
+            Undo.RecordObject(guard, "Corrigir ataque do Sentinela do Pátio");
+            combatBounds.center = new Vector3(combatBounds.center.x, guard.transform.position.y, combatBounds.center.z);
+            combatBounds.size = new Vector3(combatBounds.size.x, 10f, combatBounds.size.z);
+            guard.combatBounds = combatBounds;
+            guard.viewDistance = 18f;
+            guard.viewAngle = 220f;
+            guard.memoryDuration = 8f;
+            guard.destinationUpdateInterval = 0.22f;
+            guard.destinationChangeThreshold = 0.4f;
+            guard.chaseSpeed = 5.2f;
+            guard.attackRange = 2.4f;
+            guard.attackExitRange = 3.2f;
+            guard.attackCooldown = 1.5f;
+            guard.damage = 10;
+            guard.obstacleMask = 1 << LayerMask.NameToLayer("Default");
+
+            NavMeshAgent agent = guard.GetComponent<NavMeshAgent>();
+            if (agent != null)
+            {
+                Undo.RecordObject(agent, "Ajustar perseguição do Sentinela do Pátio");
+                agent.speed = guard.chaseSpeed;
+                agent.acceleration = 8f;
+                agent.angularSpeed = 360f;
+                agent.stoppingDistance = guard.stoppingDistance;
+                agent.autoRepath = true;
+                EditorUtility.SetDirty(agent);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(agent);
+            }
+
+            EditorUtility.SetDirty(guard);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(guard);
+            configured++;
+        }
+
+        if (configured == 0)
+        {
+            Debug.LogWarning("Nenhum GuardAI encontrado dentro dos limites de Chao_Patio.");
+            return;
+        }
+
+        Physics.SyncTransforms();
+        EditorSceneManager.MarkSceneDirty(patio.gameObject.scene);
+        Debug.Log($"Ataque e percepção configurados em {configured} Sentinelas do Pátio. Perfil de combate alinhado ao da Vila.");
+    }
+
     private static int ConfigurarLimitesDeCombateDoPatio()
     {
         Collider floor = GameObject.Find("Chao_Patio")?.GetComponent<Collider>();

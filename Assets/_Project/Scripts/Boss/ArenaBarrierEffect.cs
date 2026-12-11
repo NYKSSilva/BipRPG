@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.AI;
 
 [DisallowMultipleComponent]
 public class ArenaBarrierEffect : MonoBehaviour
@@ -9,6 +10,7 @@ public class ArenaBarrierEffect : MonoBehaviour
 
     private Renderer[] renderers;
     private Collider[] colliders;
+    private NavMeshObstacle[] navigationObstacles;
     private Color[] baseColors;
     private MaterialPropertyBlock block;
     private Coroutine fadeRoutine;
@@ -29,12 +31,16 @@ public class ArenaBarrierEffect : MonoBehaviour
         {
             for (int i = 0; i < colliders.Length; i++)
                 colliders[i].enabled = true;
+            for (int i = 0; i < navigationObstacles.Length; i++)
+                navigationObstacles[i].enabled = true;
             fadeRoutine = StartCoroutine(FadeTo(1f));
         }
         else
         {
             for (int i = 0; i < colliders.Length; i++)
                 colliders[i].enabled = false;
+            for (int i = 0; i < navigationObstacles.Length; i++)
+                navigationObstacles[i].enabled = false;
             fadeRoutine = StartCoroutine(FadeTo(0f));
         }
     }
@@ -60,6 +66,7 @@ public class ArenaBarrierEffect : MonoBehaviour
             return;
         renderers = GetComponentsInChildren<Renderer>(true);
         colliders = GetComponentsInChildren<Collider>(true);
+        navigationObstacles = GetComponentsInChildren<NavMeshObstacle>(true);
         baseColors = new Color[renderers.Length];
         block = new MaterialPropertyBlock();
         for (int i = 0; i < renderers.Length; i++)

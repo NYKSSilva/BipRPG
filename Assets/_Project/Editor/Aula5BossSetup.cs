@@ -92,6 +92,14 @@ public static class Aula5BossSetup
 
         BossHUD hud = GarantirHUD();
         ConfigurarBossDaCena(boss, spawnPoint, hud, projectilePrefab);
+        ImperadorRubroAI bossAI = boss.GetComponent<ImperadorRubroAI>();
+        Transform bossVisual = boss.transform.Find("Visual_Imperador_Rubro");
+        if (bossAI != null && bossVisual != null)
+        {
+            Undo.RecordObject(bossVisual, "Apoiar visual do Imperador Rubro no piso");
+            bossAI.AlinharVisualAoPiso(spawnHit.position.y);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(bossVisual);
+        }
         ConfigurarSentinelasDaCena();
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         Selection.activeGameObject = boss;

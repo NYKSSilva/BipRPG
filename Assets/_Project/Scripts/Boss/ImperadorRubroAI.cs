@@ -137,6 +137,7 @@ public class ImperadorRubroAI : MonoBehaviour, IStunnable
                 return;
             }
         }
+        AlinharVisualAoPiso(agent.nextPosition.y);
         agent.updateRotation = false;
         agent.speed = movementSpeed;
         agent.acceleration = acceleration;
@@ -145,6 +146,30 @@ public class ImperadorRubroAI : MonoBehaviour, IStunnable
         agent.autoRepath = true;
         if (!encounterUnlocked) Trancar();
         else if (wakeUp && player != null && PodeVerJogador()) IniciarDespertar();
+    }
+
+    public void AlinharVisualAoPiso(float alturaDoPiso)
+    {
+        Transform visual = transform.Find("Visual_Imperador_Rubro");
+        if (visual == null)
+            return;
+
+        Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+            return;
+
+        float menorY = float.PositiveInfinity;
+        foreach (Renderer item in renderers)
+        {
+            if (item != null && item.enabled)
+                menorY = Mathf.Min(menorY, item.bounds.min.y);
+        }
+        if (float.IsPositiveInfinity(menorY))
+            return;
+
+        float ajuste = alturaDoPiso + 0.03f - menorY;
+        if (Mathf.Abs(ajuste) > 0.005f)
+            visual.position += Vector3.up * ajuste;
     }
 
     private void Update()
@@ -162,7 +187,13 @@ public class ImperadorRubroAI : MonoBehaviour, IStunnable
         if (state == State.Dead || agent == null || !agent.enabled || !agent.isOnNavMesh) return;
         LocalizarJogador();
         if (health == null || health.Current <= 0) return;
-        if (!encounterUnlocked) { Trancar(); return; }
+        if (!encounterUnlocked)
+        {
+            Trancar();
+            if (player != null)
+                VirarPara(player.position);
+            return;
+        }
         if (player == null || (playerHealth != null && playerHealth.Current <= 0)) { PararAgente(); return; }
 
         bool seesPlayer = PodeVerJogador();
@@ -197,6 +228,19 @@ public class ImperadorRubroAI : MonoBehaviour, IStunnable
         else
         {
             wakeUp = true;
+            if (state == State.Dead)
+                return;
+            if (state == State.Dormant)
+            {
+                if (player == null)
+                    LocalizarJogador();
+                if (player != null)
+                {
+                    lastKnownPosition = player.position;
+                    lostSightTimer = 0f;
+                    IniciarDespertar();
+                }
+            }
             if (health != null && state != State.Roar && state != State.Awakening) health.invulnerable = false;
         }
     }

@@ -12,6 +12,9 @@ public class DialogueUI : MonoBehaviour
     public Text lineText;
     public PlayerMovement playerMovement;
 
+    [Header("Objetivo inicial")]
+    public GameObject objectivePrompt;
+
     public bool Busy => isOpen || Time.frameCount <= busyThroughFrame;
     private DialogueData currentDialogue;
     private int lineIndex;
@@ -62,6 +65,8 @@ public class DialogueUI : MonoBehaviour
         {
             if (currentDialogue.unlocksLightPulse)
                 QuestFlags.HasLightPulse = true;
+            if (objectivePrompt != null)
+                objectivePrompt.SetActive(false);
             Fechar();
             return;
         }

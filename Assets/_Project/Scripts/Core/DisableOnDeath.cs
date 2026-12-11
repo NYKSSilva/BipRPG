@@ -33,7 +33,7 @@ public class DisableOnDeath : MonoBehaviour
 
     private void Desativar()
     {
-        if (isDead)
+        if (isDead || health == null || health.Current > 0)
             return;
         isDead = true;
 

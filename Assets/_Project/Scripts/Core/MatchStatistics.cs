@@ -39,6 +39,27 @@ public class MatchStatistics : MonoBehaviour
         matchStartTime = Time.realtimeSinceStartup;
     }
 
+    public void BeginMatch()
+    {
+        ShotsFired = 0;
+        ShotsHit = 0;
+        DamageDealt = 0;
+        DamageToSentinels = 0;
+        DamageToBosses = 0;
+        DamageReceived = 0;
+        TimesHit = 0;
+        SentinelsDefeated = 0;
+        OtherEnemiesDefeated = 0;
+        BossesDefeated = 0;
+        SurvivalSeconds = 0f;
+        CombatSeconds = 0f;
+        DefeatCause = string.Empty;
+        countedDeaths.Clear();
+        matchStartTime = Time.realtimeSinceStartup;
+        combatStartTime = -1f;
+        finished = false;
+    }
+
     public void RegisterShotFired()
     {
         if (!finished) ShotsFired++;

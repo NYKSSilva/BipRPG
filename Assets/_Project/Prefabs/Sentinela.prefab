@@ -104,6 +104,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HealthBar
   slider: {fileID: 1140608390367215739}
   health: {fileID: 4364733388212382457}
+  valueText: {fileID: 0}
 --- !u!1 &1483590817209235405
 GameObject:
   m_ObjectHideFlags: 0
@@ -366,6 +367,7 @@ MonoBehaviour:
   maxHealth: 60
   invulnerable: 0
   damageResistance: 0
+  damageMultiplier: 1
   OnChanged:
     m_PersistentCalls:
       m_Calls: []
@@ -408,6 +410,9 @@ MonoBehaviour:
   destinationChangeThreshold: 0.5
   engagementRadius: 1.25
   patrolBounds:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 0, y: 0, z: 0}
+  combatBounds:
     m_Center: {x: 0, y: 0, z: 0}
     m_Extent: {x: 0, y: 0, z: 0}
   limitToPatrolArea: 0

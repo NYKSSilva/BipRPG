@@ -21,6 +21,7 @@ public class PlayerMovement : MonoBehaviour
     public string dashAnimationTrigger = "Dash";
 
     [Header("Queda")]
+    [Tooltip("Altura global abaixo da qual o Bip é considerado fora da área jogável. No greybox atual, o topo dos pisos varia de Y=-0,45 a Y=0,1.")]
     public float fallDeathHeight = -5f;
 
     [Header("Referências")]
@@ -47,6 +48,8 @@ public class PlayerMovement : MonoBehaviour
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
+        if (gameOverManager == null)
+            gameOverManager = FindAnyObjectByType<GameOverManager>();
         cam = cam != null ? cam : Camera.main;
         if (cameraController == null && cam != null)
             cameraController = cam.GetComponent<PlayerCameraController>();

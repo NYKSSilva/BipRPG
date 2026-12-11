@@ -239,6 +239,7 @@ public static class Aula2Setup
         ui.nameText = panel.transform.Find("NameText")?.GetComponent<Text>();
         ui.lineText = panel.transform.Find("LineText")?.GetComponent<Text>();
         ui.playerMovement = movement;
+        ui.objectivePrompt = GarantirObjetivoInicial(canvas);
         panel.SetActive(false);
         EditorUtility.SetDirty(ui);
         return ui;
@@ -274,6 +275,9 @@ public static class Aula2Setup
         if (interactable == null) interactable = Undo.AddComponent<Interactable>(lumen);
         interactable.dialogue = dialogue;
         interactable.prompt = GarantirPrompt(canvas);
+        interactable.lookPivot = lumen.transform;
+        interactable.turnSpeed = 540f;
+        interactable.lookYawOffset = 0f;
         EditorUtility.SetDirty(interactable);
         return lumen;
     }
@@ -281,12 +285,54 @@ public static class Aula2Setup
     private static Text GarantirPrompt(Canvas canvas)
     {
         Transform found = canvas.transform.Find("InteractPrompt");
-        if (found != null) return found.GetComponent<Text>();
-        Text prompt = CriarTexto("InteractPrompt", canvas.transform, "Pressione E para conversar", 26, TextAnchor.MiddleCenter, new Vector2(-240f, 90f), new Vector2(480f, 60f));
+        if (found != null)
+        {
+            Text existing = found.GetComponent<Text>();
+            if (existing != null) existing.text = "Pressione E para falar com Arcano Lumen";
+            return existing;
+        }
+        Text prompt = CriarTexto("InteractPrompt", canvas.transform, "Pressione E para falar com Arcano Lumen", 26, TextAnchor.MiddleCenter, new Vector2(-240f, 90f), new Vector2(480f, 60f));
         RectTransform rect = prompt.rectTransform;
         rect.anchorMin = new Vector2(0.5f, 0f); rect.anchorMax = new Vector2(0.5f, 0f);
         prompt.gameObject.SetActive(false);
         return prompt;
+    }
+
+    private static GameObject GarantirObjetivoInicial(Canvas canvas)
+    {
+        Transform found = canvas.transform.Find("ObjectivePrompt");
+        GameObject panel;
+        if (found == null)
+            panel = CriarImagem("ObjectivePrompt", canvas.transform, new Color(0.025f, 0.07f, 0.13f, 0.9f));
+        else
+            panel = found.gameObject;
+
+        RectTransform panelRect = panel.GetComponent<RectTransform>();
+        panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 1f);
+        panelRect.pivot = new Vector2(0.5f, 1f);
+        panelRect.anchoredPosition = new Vector2(0f, -28f);
+        panelRect.sizeDelta = new Vector2(900f, 72f);
+        Image panelImage = panel.GetComponent<Image>();
+        if (panelImage != null) panelImage.raycastTarget = false;
+
+        Transform textTransform = panel.transform.Find("ObjectiveText");
+        Text objective = textTransform != null ? textTransform.GetComponent<Text>() : null;
+        if (objective == null)
+            objective = CriarTexto("ObjectiveText", panel.transform, "", 23, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero);
+        RectTransform textRect = objective.rectTransform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.pivot = new Vector2(0.5f, 0.5f);
+        textRect.offsetMin = new Vector2(18f, 6f);
+        textRect.offsetMax = new Vector2(-18f, -6f);
+        objective.text = "OBJETIVO: Vá até o Arcano Lumen e pressione E para conversar.";
+        objective.fontSize = 23;
+        objective.fontStyle = FontStyle.Bold;
+        objective.alignment = TextAnchor.MiddleCenter;
+        objective.color = new Color(0.66f, 0.91f, 1f);
+        objective.raycastTarget = false;
+        panel.SetActive(true);
+        return panel;
     }
 
     private static void PrepararCombate(GameObject player)
